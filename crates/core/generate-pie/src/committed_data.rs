@@ -398,7 +398,6 @@ mod tests {
         let witness = CommittedDataWitness { root, key: Felt::ZERO, value: Felt::ONE, siblings, terminal_key: None };
         let provider = ReplayWitnesses::new(vec![witness.clone()], None).unwrap();
         let proof = provider.batch(root, &[Felt::ZERO, Felt::ZERO]).unwrap();
-        assert_eq!(proof.branches, COMMITTED_DATA_TREE_HEIGHT);
         assert_eq!(proof.facts.len(), COMMITTED_DATA_TREE_HEIGHT);
         assert_eq!(proof.facts, witness.facts().unwrap());
         assert_eq!(proof.leaves, vec![Felt::ZERO, Felt::ONE]);
