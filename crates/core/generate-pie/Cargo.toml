@@ -43,4 +43,5 @@ thiserror = { workspace = true }
 tokio = { workspace = true }
 
 [dev-dependencies]
+blockifier = { workspace = true, features = ["testing"] }
 rstest = { workspace = true }
