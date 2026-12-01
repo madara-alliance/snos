@@ -159,10 +159,6 @@ impl ReplayWitnesses {
 }
 
 impl CommittedDataProvider for ReplayWitnesses {
-    fn absence(&self, root: Felt, key: Felt) -> Result<Option<CommittedDataWitness>, CommittedDataError> {
-        self.witness((root, key))
-    }
-
     fn batch(&self, root: Felt, keys: &[Felt]) -> Result<CommittedDataBatchProof, CommittedDataError> {
         if keys.is_empty() || keys.len() > MAX_COMMITTED_DATA_READ_KEYS {
             return Err(provider_error("Invalid witness batch size"));
@@ -176,6 +172,14 @@ impl CommittedDataProvider for ReplayWitnesses {
         }
         CommittedDataBatchProof::new(root, keys, |key| self.witness((root, key)))
     }
+}
+
+#[cfg(test)]
+impl ReplayWitnesses {
+    fn absence(&self, root: Felt, key: Felt) -> Result<Option<CommittedDataWitness>, CommittedDataError> {
+        self.witness((root, key))
+    }
+
     fn value(&self, root: Felt, key: Felt) -> Result<Option<(Felt, usize)>, CommittedDataError> {
         Ok(self
             .witness((root, key))?
