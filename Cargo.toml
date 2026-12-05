@@ -18,20 +18,20 @@ license-file = "LICENSE"
 
 [workspace.dependencies]
 # Keep committed-data execution and proving on the combined Native RC.9 Sequencer revision.
-starknet_api = { git = "https://github.com/madara-alliance/sequencer", rev = "16e18acc84f77c1e79e6ca35d04e08cc69a8a4a5", features = [
+starknet_api = { git = "https://github.com/madara-alliance/sequencer", rev = "5612257d1676bd13e46654f47e6273a5736f244c", features = [
   "testing",
 ] }
-starknet_os = { git = "https://github.com/madara-alliance/sequencer", rev = "16e18acc84f77c1e79e6ca35d04e08cc69a8a4a5", features = [
+starknet_os = { git = "https://github.com/madara-alliance/sequencer", rev = "5612257d1676bd13e46654f47e6273a5736f244c", features = [
   "testing",
 ] }
-blockifier = { git = "https://github.com/madara-alliance/sequencer", rev = "16e18acc84f77c1e79e6ca35d04e08cc69a8a4a5", features = [
+blockifier = { git = "https://github.com/madara-alliance/sequencer", rev = "5612257d1676bd13e46654f47e6273a5736f244c", features = [
   "testing",
   "reexecution",
 ] }
-starknet_patricia = { git = "https://github.com/madara-alliance/sequencer", rev = "16e18acc84f77c1e79e6ca35d04e08cc69a8a4a5", features = [
+starknet_patricia = { git = "https://github.com/madara-alliance/sequencer", rev = "5612257d1676bd13e46654f47e6273a5736f244c", features = [
   "testing",
 ] }
-shared_execution_objects = { git = "https://github.com/madara-alliance/sequencer", rev = "16e18acc84f77c1e79e6ca35d04e08cc69a8a4a5" }
+shared_execution_objects = { git = "https://github.com/madara-alliance/sequencer", rev = "5612257d1676bd13e46654f47e6273a5736f244c" }
 
 cairo-lang-starknet = "=2.19.6"
 cairo-lang-starknet-classes = "=2.19.6"
