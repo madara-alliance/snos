@@ -33,7 +33,7 @@ pub fn felt_to_u128(felt: &Felt) -> Result<u128, FeltConversionError> {
 /// If the path is provided but loading fails, it returns an error.
 ///
 /// # Arguments
-/// * `path` - Optional path to a JSON file containing versioned constants
+/// * `path` - A JSON path or the built-in profile `builtin:0.14.3-legacy-storage`
 ///
 /// # Returns
 /// * `Result<Option<VersionedConstants>, String>` - Ok(Some(constants)) if loaded successfully,
@@ -43,15 +43,23 @@ pub fn felt_to_u128(felt: &Felt) -> Result<u128, FeltConversionError> {
 /// ```rust,no_run
 /// use generate_pie::utils::load_versioned_constants;
 ///
+/// # fn example() -> Result<(), String> {
 /// let constants = load_versioned_constants(None)?;
 /// assert!(constants.is_none());
 ///
 /// // Load from file
 /// let constants = load_versioned_constants(Some("path/to/constants.json"))?;
 /// assert!(constants.is_some());
+/// # Ok(())
+/// # }
 /// ```
 pub fn load_versioned_constants(path: Option<&str>) -> Result<Option<VersionedConstants>, String> {
+    use blockifier::blockifier_versioned_constants::{
+        LEGACY_STORAGE_PROFILE, VERSIONED_CONSTANTS_V0_14_3_LEGACY_STORAGE,
+    };
+
     match path {
+        Some(LEGACY_STORAGE_PROFILE) => Ok(Some(VERSIONED_CONSTANTS_V0_14_3_LEGACY_STORAGE.clone())),
         Some(path_str) => {
             info!("Loading versioned constants from: {}", path_str);
             match VersionedConstants::from_path(Path::new(path_str)) {
@@ -63,5 +71,24 @@ pub fn load_versioned_constants(path: Option<&str>) -> Result<Option<VersionedCo
             }
         }
         None => Ok(None),
+    }
+}
+
+#[cfg(test)]
+mod storage_pricing_tests {
+    use super::load_versioned_constants;
+    use crate::StoragePricing;
+
+    #[test]
+    fn constants_select_only_compatible_os_programs() {
+        let builtin = load_versioned_constants(Some("builtin:0.14.3-legacy-storage")).unwrap();
+        assert_eq!(StoragePricing::for_constants(builtin.as_ref()).unwrap(), StoragePricing::Legacy);
+        let custom = load_versioned_constants(Some(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../../resources/custom_version_constants.json"
+        )))
+        .unwrap();
+        assert_eq!(StoragePricing::for_constants(custom.as_ref()).unwrap(), StoragePricing::Standard);
+        assert_eq!(custom.unwrap().validate_max_n_steps, 10_000_000);
     }
 }

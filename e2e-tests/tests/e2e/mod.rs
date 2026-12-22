@@ -33,24 +33,29 @@ fn get_rpc_url(chain: &str) -> String {
 
 /// Simple PIE generation test with parameterized block numbers
 #[rstest]
-// sepolia blocks (0.14.2)
-#[case("sepolia", vec![7984520, 7984521])] // first contiguous 0.14.2 replay window
-#[case("sepolia", vec![8002288, 8002289])] // original failing replay window for the boundary block-hash read
-#[case("sepolia", vec![8138314, 8138315])] // original failing replay window for constructor revert receipt hashing
-#[case("sepolia", vec![8138442, 8138443])] // original failing replay window for revert-heavy receipt hashing
-#[case("sepolia", vec![8138930, 8138931])] // original failing replay window for reverted receipt hashing
-#[case("sepolia", vec![8168452, 8168453])] // original failing replay window for constructor deployment receipt hashing
-#[case("sepolia", vec![8169410, 8169411])] // original failing replay window for repeated constructor deployment receipt hashing
-#[case("sepolia", vec![8555508, 8555509])] // original failing replay window for nested cairo1 summary receipt hashing
-#[case("sepolia", vec![8556024, 8556025])] // original failing replay window for repeated nested cairo1 summary receipt hashing
-#[case("sepolia", vec![8263796, 8263797])] // original failing replay window for Sierra 1.8 declare compilation
-#[case("sepolia", vec![8263876, 8263877])] // original failing replay window for Sierra 1.8 declare compilation
-#[case("sepolia", vec![8264192, 8264193])] // original failing replay window for Sierra 1.8 declare compilation
+// Verify the boundary and a later pair of nonempty blocks.
+#[case("sepolia", vec![11_065_301, 11_065_302], true)]
+#[case("sepolia", vec![11_807_291, 11_807_292], true)]
+#[case("sepolia", vec![11_065_300, 11_065_301], false)]
+// These older regression windows must remain on the 0.14.2 worker.
+#[case("sepolia", vec![7984520, 7984521], false)] // first contiguous 0.14.2 replay window
+#[case("sepolia", vec![8002288, 8002289], false)] // original failing replay window for the boundary block-hash read
+#[case("sepolia", vec![8138314, 8138315], false)] // original failing replay window for constructor revert receipt hashing
+#[case("sepolia", vec![8138442, 8138443], false)] // original failing replay window for revert-heavy receipt hashing
+#[case("sepolia", vec![8138930, 8138931], false)] // original failing replay window for reverted receipt hashing
+#[case("sepolia", vec![8168452, 8168453], false)] // original failing replay window for constructor deployment receipt hashing
+#[case("sepolia", vec![8169410, 8169411], false)] // original failing replay window for repeated constructor deployment receipt hashing
+#[case("sepolia", vec![8555508, 8555509], false)] // original failing replay window for nested cairo1 summary receipt hashing
+#[case("sepolia", vec![8556024, 8556025], false)] // original failing replay window for repeated nested cairo1 summary receipt hashing
+#[case("sepolia", vec![8263796, 8263797], false)] // original failing replay window for Sierra 1.8 declare compilation
+#[case("sepolia", vec![8263876, 8263877], false)] // original failing replay window for Sierra 1.8 declare compilation
+#[case("sepolia", vec![8264192, 8264193], false)] // original failing replay window for Sierra 1.8 declare compilation
 #[tokio::test(flavor = "multi_thread")]
-async fn test_pie_generation(#[case] chain: &str, #[case] block_numbers: Vec<u64>) {
+async fn test_pie_generation(#[case] chain: &str, #[case] block_numbers: Vec<u64>, #[case] supported: bool) {
     println!("🧪 Testing PIE generation for blocks on {}", chain);
 
     let input = PieGenerationInput {
+        committed_data_rpc_url: None,
         rpc_url: get_rpc_url(chain),
         blocks: block_numbers.clone(),
         chain_config: ChainConfig::default_with_chain(chain),
@@ -61,11 +66,20 @@ async fn test_pie_generation(#[case] chain: &str, #[case] block_numbers: Vec<u64
         public_keys: None,
     };
 
-    println!("📡 Using RPC: {}", input.rpc_url);
     println!("📦 Processing blocks");
 
     let result = timeout(Duration::from_secs(TEST_TIMEOUT_SECS), generate_pie(input)).await;
 
+    if !supported {
+        let Err(generate_pie::error::PieGenerationError::BlockProcessing { source, .. }) =
+            result.expect("RPC timed out")
+        else {
+            panic!("An older or mixed range must be rejected");
+        };
+        assert!(matches!(*source, generate_pie::error::BlockProcessingError::StarknetVersion(ref reason)
+            if reason.contains("cannot prove a 0.14.2 block")));
+        return;
+    }
     match result {
         Ok(pie_result) => match pie_result {
             Ok(pie_result) => {
@@ -109,13 +123,14 @@ async fn test_pie_generation_with_custom_versioned_constants() {
         }
     };
 
-    // Use a simple block for testing (0.14.2 empty block)
+    // Start with the first empty 0.14.3 block and its nonempty successor.
     let chain = "sepolia";
-    let block_numbers = vec![7984520, 7984521]; // first contiguous 0.14.2 replay window
+    let block_numbers = vec![11_065_301, 11_065_302];
 
     println!("🧪 Testing PIE generation with custom versioned constants for blocks on {}", chain);
 
     let input = PieGenerationInput {
+        committed_data_rpc_url: None,
         rpc_url: get_rpc_url(chain),
         blocks: block_numbers.clone(),
         chain_config: ChainConfig::default_with_chain(chain),
@@ -126,7 +141,6 @@ async fn test_pie_generation_with_custom_versioned_constants() {
         public_keys: None,
     };
 
-    println!("📡 Using RPC: {}", input.rpc_url);
     println!("📦 Processing blocks");
     if input.versioned_constants.is_some() {
         println!("📋 Using custom versioned constants from file");

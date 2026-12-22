@@ -14,8 +14,8 @@ use cairo_lang_starknet_classes::casm_contract_class::CasmContractClass;
 use log::info;
 use rpc_client::RpcClient;
 use starknet::core::types::BlockId;
-use starknet_api::block::BlockHash;
-use starknet_api::core::{ChainId, ClassHash, CompiledClassHash, ContractAddress};
+use starknet_api::block::{BlockHash, StarknetVersion};
+use starknet_api::core::{ChainId, ClassHash, CompiledClassHash};
 use starknet_api::deprecated_contract_class::ContractClass;
 use starknet_os::io::os_input::OsBlockInput;
 use starknet_types_core::felt::Felt;
@@ -41,6 +41,17 @@ pub struct BlockInfoResult {
 // Public API
 // ================================================================================================
 
+// The embedded OS commits to the 0.14.3 configuration. An old or mixed batch must stay
+// with its original worker, even if its transactions appear to replay successfully.
+fn validate_proof_version(version: StarknetVersion) -> Result<(), BlockProcessingError> {
+    if version != StarknetVersion::V0_14_3 {
+        return Err(BlockProcessingError::StarknetVersion(format!(
+            "The 0.14.3 OS cannot prove a {version} block. Use the matching worker."
+        )));
+    }
+    Ok(())
+}
+
 /// Collects all necessary information from a single block for PIE generation.
 ///
 /// This function processes a single block and extracts all the information needed
@@ -50,11 +61,10 @@ pub struct BlockInfoResult {
 /// # Arguments
 ///
 /// * `block_number` - The block number to process
-/// * `is_l3` - Whether this is an L3 chain (true) or L2 chain (false)
-/// * `strk_fee_token_address` - The STRK fee token address
-/// * `eth_fee_token_address` - The ETH fee token address
+/// * `chain_config` - Chain mode and fee-token addresses
 /// * `versioned_constants` - Optional versioned constants to use instead of auto-detecting
 /// * `rpc_client` - The RPC client for fetching block data
+/// * `committed_data_witnesses` - Immutable, prevalidated private committed_data data for replay
 ///
 /// # Returns
 ///
@@ -71,37 +81,35 @@ pub struct BlockInfoResult {
 /// - `BlockProcessingError::ClassProof` for class proof errors
 /// - `BlockProcessingError::ContractClassConversion` for contract class conversion errors
 ///
-/// # Example
-///
-/// ```rust
-/// use generate_pie::block_processor::collect_single_block_info;
-/// use rpc_client::RpcClient;
-///
-/// #[tokio::main]
-/// async fn main() -> Result<(), Box<dyn std::error::Error>> {
-///     let rpc_client = RpcClient::try_new("https://your-starknet-node.com")?;
-///     let result = collect_single_block_info(12345, false, &strk_addr, &eth_addr, None, rpc_client).await?;
-///     println!("Processed block with {} transactions", result.os_block_input.transactions.len());
-///     Ok(())
-/// }
-/// ```
 pub async fn collect_single_block_info(
     block_number: u64,
-    is_l3: bool,
-    strk_fee_token_address: &ContractAddress,
-    eth_fee_token_address: &ContractAddress,
+    chain_config: &crate::types::ChainConfig,
     versioned_constants: Option<blockifier::blockifier_versioned_constants::VersionedConstants>,
     rpc_client: RpcClient,
+    committed_data_witnesses: std::sync::Arc<crate::committed_data::ReplayWitnesses>,
+    use_committed_data: bool,
 ) -> Result<BlockInfoResult, BlockProcessingError> {
     info!("Starting block info collection for block {}", block_number);
 
     // Step 1: Fetch all required block data
     let block_data = BlockData::fetch(block_number, &rpc_client).await?;
+    validate_proof_version(block_data.starknet_version)?;
 
     // Step 2: Build block context (only once, reused throughout)
-    let block_context = block_data
-        .build_context(is_l3, strk_fee_token_address, eth_fee_token_address, versioned_constants)
+    let mut block_context = block_data
+        .build_context(
+            chain_config.is_l3,
+            &chain_config.strk_fee_token_address,
+            &chain_config.eth_fee_token_address,
+            versioned_constants,
+        )
         .map_err(BlockProcessingError::ContextBuilding)?;
+
+    block_context.committed_data_witnesses =
+        std::sync::Arc::new(blockifier::execution::syscalls::committed_data::CommittedDataWitnesses::from_provider(
+            committed_data_witnesses.clone(),
+        ));
+    block_context.use_committed_data = use_committed_data;
 
     // Step 3: Process transactions and extract execution information
     let tx_result = block_data.process_transactions(block_number, &rpc_client, &block_context).await?;
@@ -124,8 +132,22 @@ pub async fn collect_single_block_info(
     let mut class_hashes_to_migrate = tx_result.class_hashes_to_migrate.clone();
     class_hashes_to_migrate.sort_by_key(|(class_hash, _)| class_hash.0);
 
+    // Materialize only this block's surviving read set, after reverted work is discarded.
+    let provider = committed_data_witnesses;
+    let keys = tx_result.committed_data_witness_keys.clone();
+    let witnesses = tokio::task::spawn_blocking(move || provider.collect(&keys))
+        .await
+        .map_err(|error| BlockProcessingError::StateUpdateProcessing(error.to_string()))?
+        .map_err(|error| {
+            BlockProcessingError::TransactionExecution(
+                blockifier::blockifier::transaction_executor::TransactionExecutorError::TransactionExecutionError(
+                    blockifier::transaction::errors::TransactionExecutionError::CommittedDataAvailability(error),
+                ),
+            )
+        })?;
+
     // Step 8: Build final OS block input
-    let os_block_input = build_os_block_input(
+    let mut os_block_input = build_os_block_input(
         &block_data,
         tx_result,
         commitment_result,
@@ -134,6 +156,7 @@ pub async fn collect_single_block_info(
         class_hashes_to_migrate,
     )?;
 
+    os_block_input.committed_data_witnesses = witnesses;
     info!("Successfully completed construction of OsBlockInput for block {}", block_number);
 
     Ok(BlockInfoResult { os_block_input, chain_id: block_data.chain_id, compiled_classes, deprecated_compiled_classes })
@@ -155,6 +178,7 @@ fn build_os_block_input(
     info!("Building OS block input");
 
     Ok(OsBlockInput {
+        committed_data_witnesses: Vec::new(),
         contract_state_commitment_info: commitment_result.contract_state_commitment_info,
         contract_class_commitment_info: commitment_result.contract_class_commitment_info,
         address_to_storage_commitment_info: commitment_result.address_to_storage_commitment_info,
@@ -174,4 +198,15 @@ fn build_os_block_input(
         class_hashes_to_migrate,
         initial_reads: tx_result.initial_reads,
     })
+}
+
+#[cfg(test)]
+mod version_tests {
+    use super::*;
+
+    #[test]
+    fn only_accepts_blocks_for_the_compiled_os() {
+        assert!(validate_proof_version(StarknetVersion::V0_14_2).is_err());
+        assert!(validate_proof_version(StarknetVersion::V0_14_3).is_ok());
+    }
 }

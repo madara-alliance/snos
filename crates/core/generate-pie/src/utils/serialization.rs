@@ -32,7 +32,10 @@ use log::debug;
 /// ```rust
 /// use generate_pie::utils::serialization::sort_abi_entries_for_deprecated_class;
 ///
+/// # fn example(mut compiled_class: starknet_api::deprecated_contract_class::ContractClass) -> Result<(), Box<dyn std::error::Error>> {
 /// sort_abi_entries_for_deprecated_class(&mut compiled_class)?;
+/// # Ok(())
+/// # }
 /// ```
 pub fn sort_abi_entries_for_deprecated_class(
     compiled_class: &mut starknet_api::deprecated_contract_class::ContractClass,

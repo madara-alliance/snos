@@ -6,11 +6,11 @@ authors = ["Maciej Kamiński <maciej@starkware.co>"]
 readme = "README.md"
 
 [tool.poetry.dependencies]
-python = "^3.9"
+python = "^3.10"
 ecdsa = "^0.18.0"
 fastecdsa = "^2.3.0"
 sympy = "~1.12"
-cairo-lang = "0.13.1"
+cairo-lang = { url = "https://github.com/madara-alliance/cairo-lang/releases/download/madara-0.14.3-1/cairo_lang-0.14.3a3.tar.gz#sha256=8dc49e263d4251c4cf1c9772fe1b212d0f8b4e2c024d32a5584b496e4f20bd98" }
 
 [build-system]
 requires = ["poetry-core"]

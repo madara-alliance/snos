@@ -77,14 +77,15 @@ impl BlockData {
         let transaction_flags = [TransactionResponseFlag::IncludeProofFacts];
 
         // Fetch chain ID from RPC
-        let chain_id_result = execute_with_retry("chain_id", || rpc_client.starknet_rpc().chain_id())
-            .await
-            .map_err(|e| BlockProcessingError::RpcClient(Box::new(e)))?;
+        let chain_id_result =
+            execute_with_retry(rpc_client.timing(), "chain_id", || rpc_client.starknet_rpc().chain_id())
+                .await
+                .map_err(|e| BlockProcessingError::RpcClient(Box::new(e)))?;
         let chain_id = chain_id_from_felt(chain_id_result);
         info!("Provider's chain_id: {}", chain_id);
 
         // Fetch the current block with transactions
-        let current_block = match execute_with_retry("get_block_with_txs(current_block)", || {
+        let current_block = match execute_with_retry(rpc_client.timing(), "get_block_with_txs(current_block)", || {
             rpc_client.starknet_rpc().get_block_with_txs(block_id, Some(&transaction_flags))
         })
         .await
@@ -97,24 +98,27 @@ impl BlockData {
         };
         info!("Successfully fetched block with {} transactions", current_block.transactions.len());
 
-        let current_block_receipts = match execute_with_retry("get_block_with_receipts(current_block)", || {
-            rpc_client.starknet_rpc().get_block_with_receipts(block_id, None)
-        })
-        .await
-        .map_err(|e| BlockProcessingError::RpcClient(Box::new(e)))?
-        {
-            MaybePreConfirmedBlockWithReceipts::Block(block_with_receipts) => block_with_receipts
-                .transactions
-                .into_iter()
-                .map(|transaction_with_receipt| {
-                    let receipt = transaction_with_receipt.receipt;
-                    (transaction_receipt_hash(&receipt), receipt)
-                })
-                .collect(),
-            MaybePreConfirmedBlockWithReceipts::PreConfirmedBlock(_) => {
-                return Err(BlockProcessingError::InvalidBlockState("Block receipts are still pending".to_string()));
-            }
-        };
+        let current_block_receipts =
+            match execute_with_retry(rpc_client.timing(), "get_block_with_receipts(current_block)", || {
+                rpc_client.starknet_rpc().get_block_with_receipts(block_id, None)
+            })
+            .await
+            .map_err(|e| BlockProcessingError::RpcClient(Box::new(e)))?
+            {
+                MaybePreConfirmedBlockWithReceipts::Block(block_with_receipts) => block_with_receipts
+                    .transactions
+                    .into_iter()
+                    .map(|transaction_with_receipt| {
+                        let receipt = transaction_with_receipt.receipt;
+                        (transaction_receipt_hash(&receipt), receipt)
+                    })
+                    .collect(),
+                MaybePreConfirmedBlockWithReceipts::PreConfirmedBlock(_) => {
+                    return Err(BlockProcessingError::InvalidBlockState(
+                        "Block receipts are still pending".to_string(),
+                    ));
+                }
+            };
 
         // Get starknet version from the block
         let starknet_version = StarknetVersion::try_from(current_block.starknet_version.as_str())
@@ -123,23 +127,27 @@ impl BlockData {
 
         // Fetch the previous block if it exists
         let previous_block = match previous_block_id {
-            Some(previous_block_id) => match execute_with_retry("get_block_with_tx_hashes(previous_block)", || {
-                rpc_client.starknet_rpc().get_block_with_tx_hashes(previous_block_id)
-            })
-            .await
-            .map_err(|e| BlockProcessingError::RpcClient(Box::new(e)))?
-            {
-                MaybePreConfirmedBlockWithTxHashes::Block(block_with_txs) => Some(block_with_txs),
-                MaybePreConfirmedBlockWithTxHashes::PreConfirmedBlock(_) => {
-                    return Err(BlockProcessingError::InvalidBlockState("Previous block is still pending".to_string()));
+            Some(previous_block_id) => {
+                match execute_with_retry(rpc_client.timing(), "get_block_with_tx_hashes(previous_block)", || {
+                    rpc_client.starknet_rpc().get_block_with_tx_hashes(previous_block_id)
+                })
+                .await
+                .map_err(|e| BlockProcessingError::RpcClient(Box::new(e)))?
+                {
+                    MaybePreConfirmedBlockWithTxHashes::Block(block_with_txs) => Some(block_with_txs),
+                    MaybePreConfirmedBlockWithTxHashes::PreConfirmedBlock(_) => {
+                        return Err(BlockProcessingError::InvalidBlockState(
+                            "Previous block is still pending".to_string(),
+                        ));
+                    }
                 }
-            },
+            }
             None => None,
         };
 
         // Fetch older block for hash buffer
         let old_block_number_u64 = block_number.saturating_sub(STORED_BLOCK_HASH_BUFFER);
-        let old_block = match execute_with_retry("get_block_with_tx_hashes(old_block)", || {
+        let old_block = match execute_with_retry(rpc_client.timing(), "get_block_with_tx_hashes(old_block)", || {
             rpc_client.starknet_rpc().get_block_with_tx_hashes(BlockId::Number(old_block_number_u64))
         })
         .await
@@ -257,7 +265,16 @@ impl BlockData {
             }
         };
 
-        let blockifier_state_reader = AsyncRpcStateReader::new(rpc_client.clone(), previous_block_id);
+        // Blockifier calls the synchronous StateReader API from worker threads. Give
+        // those calls an independent HTTP pool that is driven only by the dedicated
+        // sync runtime; reusing the async preparation pool can leave the first state
+        // read parked on a connection owned by another runtime until request timeout.
+        let blockifier_state_reader = AsyncRpcStateReader::new(
+            rpc_client
+                .try_clone_isolated()
+                .map_err(|source| BlockProcessingError::RpcClient(source.into_boxed_dyn_error()))?,
+            previous_block_id,
+        );
 
         // Blockifier must be pre-processed with the boundary old block hash so `get_block_hash`
         // syscalls observe the same block-hash mapping semantics as the official sequencer path.
@@ -271,15 +288,32 @@ impl BlockData {
         info!("Transaction executor created successfully");
         info!("Executing {} transactions using Blockifier", blockifier_txns.len());
 
-        // Execute transactions
+        // Blockifier execution is synchronous and can perform many RPC-backed state
+        // reads. Keep it off the async executor so its HTTP reactor remains free to
+        // drive pooled connections while this task waits for execution to finish.
         let execution_deadline = None;
-        let execution_outputs: Vec<_> = txn_executor
-            .execute_txs(&blockifier_txns, execution_deadline)
-            .into_iter()
-            .collect::<Result<_, TransactionExecutorError>>()
-            .map_err(BlockProcessingError::TransactionExecution)?;
+        let transaction_count = blockifier_txns.len();
+        let (txn_executor, execution_outputs) = tokio::task::spawn_blocking(move || {
+            let execution_outputs = txn_executor
+                .execute_txs(&blockifier_txns, execution_deadline)
+                .into_iter()
+                .collect::<Result<Vec<_>, TransactionExecutorError>>()?;
+            Ok::<_, TransactionExecutorError>((txn_executor, execution_outputs))
+        })
+        .await
+        .map_err(|source| BlockProcessingError::TransactionExecutionTask { source })?
+        .map_err(BlockProcessingError::TransactionExecution)?;
 
-        info!("{} transactions executed successfully", blockifier_txns.len());
+        // BlockFull stops the executor without adding an error result. Never build a PIE
+        // for a prefix while claiming to have replayed the complete accepted block.
+        if execution_outputs.len() != transaction_count {
+            return Err(BlockProcessingError::InvalidBlockState(format!(
+                "Replay admitted {} of {} accepted transactions",
+                execution_outputs.len(),
+                transaction_count
+            )));
+        }
+        info!("{} transactions executed successfully", transaction_count);
 
         let txn_execution_infos: Vec<TransactionExecutionInfo> =
             execution_outputs.into_iter().map(|(execution_info, _)| execution_info).collect();
@@ -381,17 +415,21 @@ impl BlockData {
         );
 
         populate_alias_contract_keys(&accessed_addresses, &accessed_classes, &mut accessed_keys_by_address);
-        extend_initial_reads_storage(&blockifier_state_reader, &mut initial_reads, &accessed_keys_by_address)
+        // These calls are async again, so keep them on the original async client and
+        // its pool instead of crossing the sync-runtime boundary in the other direction.
+        let async_state_reader = AsyncRpcStateReader::new(rpc_client.clone(), previous_block_id);
+        extend_initial_reads_storage(&async_state_reader, &mut initial_reads, &accessed_keys_by_address)
             .await
             .map_err(|source| BlockProcessingError::InitialReadsExtension { source })?;
         ensure_alias_contract_initial_reads_consistency(
-            &blockifier_state_reader,
+            &async_state_reader,
             &mut initial_reads,
             &processed_state_update.thin_state_diff,
         )
         .await?;
 
         Ok(TransactionProcessingResult {
+            committed_data_witness_keys: txn_executor.block_context.committed_data_read_set.witness_keys(),
             starknet_api_txns,
             central_txn_execution_infos,
             accessed_addresses,

@@ -26,7 +26,7 @@ RUN apt-get update && apt-get install -y \
 
 # Install Rust for linux/amd64.
 # Keep the image builder aligned with the workspace toolchain used for local validation.
-RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain 1.95 \
+RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain 1.94.0 \
     && . /usr/local/cargo/env \
     && rustup target add x86_64-unknown-linux-gnu
 

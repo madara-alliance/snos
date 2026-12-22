@@ -14,7 +14,7 @@ use std::time::Duration;
 
 use crate::constants::{MAX_CONCURRENT_PROOF_REQUESTS, MAX_STORAGE_KEYS_PER_REQUEST, STARKNET_RPC_VERSION};
 use crate::types::{ClassProof, ContractProof};
-use crate::utils::execute_with_retry;
+use crate::utils::{execute_with_retry, RpcTimingRecorder, RpcTimingSnapshot};
 
 const DEFAULT_RPC_REQUEST_TIMEOUT_SECS: u64 = 60;
 const DEFAULT_RPC_CONNECT_TIMEOUT_SECS: u64 = 5;
@@ -23,37 +23,45 @@ const RPC_REQUEST_TIMEOUT_ENV: &str = "SNOS_RPC_REQUEST_TIMEOUT_SECS";
 const RPC_CONNECT_TIMEOUT_ENV: &str = "SNOS_RPC_CONNECT_TIMEOUT_SECS";
 const RPC_POOL_MAX_IDLE_PER_HOST_ENV: &str = "SNOS_RPC_POOL_MAX_IDLE_PER_HOST";
 
-fn starknet_rpc_url(base_url: &str) -> String {
-    let base_url = base_url.trim_end_matches('/');
-    let rpc_suffix = format!("/rpc/{}", STARKNET_RPC_VERSION);
-
-    if base_url.ends_with(&rpc_suffix) {
-        base_url.to_owned()
-    } else {
-        format!("{base_url}{rpc_suffix}")
+/// Preserve an explicit Starknet RPC version or append the default to the service prefix.
+fn starknet_rpc_endpoint(base_url: &str) -> anyhow::Result<Url> {
+    let mut url = Url::parse(base_url)?;
+    let path = url.path().trim_end_matches('/');
+    let is_versioned = path.rsplit_once("/rpc/v").is_some_and(|(_, version)| {
+        let separator = if version.contains('_') { '_' } else { '.' };
+        version.contains(separator)
+            && version.split(separator).all(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit()))
+    });
+    if !is_versioned {
+        url.set_path(&format!("{path}/rpc/{STARKNET_RPC_VERSION}"));
     }
+    Ok(url)
 }
 
 pub trait ProofClient {
     fn get_proof(
         &self,
+        timing: &RpcTimingRecorder,
         block_number: u64,
         contract_address: Felt,
         keys: &[Felt],
     ) -> impl std::future::Future<Output = Result<ContractProof, ProviderError>> + Send;
     fn get_class_proof(
         &self,
+        timing: &RpcTimingRecorder,
         block_number: u64,
         class_hash: &Felt,
     ) -> impl std::future::Future<Output = Result<ClassProof, ProviderError>> + Send;
     fn get_proof_one_key(
         &self,
+        timing: &RpcTimingRecorder,
         block_number: u64,
         contract_address: Felt,
         key: Option<Felt>,
     ) -> impl std::future::Future<Output = Result<ContractProof, ProviderError>> + Send;
     fn get_proof_multiple_keys(
         &self,
+        timing: &RpcTimingRecorder,
         block_number: u64,
         contract_address: Felt,
         keys: &[Felt],
@@ -67,6 +75,9 @@ pub trait ProofClient {
 struct RpcClientInner {
     /// Starknet-rs client for accessing standard Starknet RPC endpoints.
     starknet_client: JsonRpcClient<HttpTransport>,
+    /// Timing state scoped to this SNOS run and shared by cloned clients.
+    timing: Arc<RpcTimingRecorder>,
+    base_url: String,
 }
 
 impl RpcClientInner {
@@ -96,52 +107,41 @@ impl RpcClientInner {
     ///
     /// let inner = RpcClientInner::new("https://your-starknet-node.com");
     /// ```
-    fn try_new(base_url: &str) -> anyhow::Result<Self> {
-        let starknet_rpc_url = starknet_rpc_url(base_url);
-        info!("Initializing Starknet RPC client with URL: {}", starknet_rpc_url);
+    fn try_new(base_url: &str, timing: Arc<RpcTimingRecorder>) -> anyhow::Result<Self> {
+        let rpc_pool_max_idle_per_host =
+            Self::read_env_usize(RPC_POOL_MAX_IDLE_PER_HOST_ENV, DEFAULT_RPC_POOL_MAX_IDLE_PER_HOST);
+        Self::try_new_with_pool_max_idle_per_host(base_url, timing, rpc_pool_max_idle_per_host)
+    }
+
+    fn try_new_with_pool_max_idle_per_host(
+        base_url: &str,
+        timing: Arc<RpcTimingRecorder>,
+        rpc_pool_max_idle_per_host: usize,
+    ) -> anyhow::Result<Self> {
+        let starknet_rpc_url = starknet_rpc_endpoint(base_url)?;
+        info!(
+            "Initializing Starknet RPC client at {}{}",
+            starknet_rpc_url.origin().ascii_serialization(),
+            starknet_rpc_url.path()
+        );
 
         let rpc_request_timeout_secs = Self::read_env_u64(RPC_REQUEST_TIMEOUT_ENV, DEFAULT_RPC_REQUEST_TIMEOUT_SECS);
         let rpc_connect_timeout_secs = Self::read_env_u64(RPC_CONNECT_TIMEOUT_ENV, DEFAULT_RPC_CONNECT_TIMEOUT_SECS);
-        let rpc_pool_max_idle_per_host =
-            Self::read_env_usize(RPC_POOL_MAX_IDLE_PER_HOST_ENV, DEFAULT_RPC_POOL_MAX_IDLE_PER_HOST);
         info!(
             "RPC client config: request_timeout={}s connect_timeout={}s pool_max_idle_per_host={}",
             rpc_request_timeout_secs, rpc_connect_timeout_secs, rpc_pool_max_idle_per_host
         );
 
-        let starknet_rpc_url = Url::parse(starknet_rpc_url.as_str())
-            .map_err(|e| anyhow!("Failed to parse URL ({}): {}", starknet_rpc_url, e))?;
         let http_client = reqwest::Client::builder()
             .connect_timeout(Duration::from_secs(rpc_connect_timeout_secs))
             .pool_max_idle_per_host(rpc_pool_max_idle_per_host)
             .timeout(Duration::from_secs(rpc_request_timeout_secs))
             .build()
-            .map_err(|e| anyhow!("Failed to create reqwest client for {}: {}", starknet_rpc_url, e))?;
+            .map_err(|e| anyhow!("Failed to create reqwest client: {}", e))?;
 
         let provider = JsonRpcClient::new(HttpTransport::new_with_client(starknet_rpc_url, http_client));
 
-        Ok(Self { starknet_client: provider })
-    }
-}
-
-#[cfg(test)]
-mod url_tests {
-    use super::starknet_rpc_url;
-
-    #[test]
-    fn appends_rpc_version_to_base_url() {
-        assert_eq!(starknet_rpc_url("https://example.com/path"), "https://example.com/path/rpc/v0_10");
-    }
-
-    #[test]
-    fn keeps_already_versioned_rpc_url() {
-        assert_eq!(starknet_rpc_url("https://example.com/path/rpc/v0_10"), "https://example.com/path/rpc/v0_10");
-    }
-
-    #[test]
-    fn trims_trailing_slashes_before_normalizing() {
-        assert_eq!(starknet_rpc_url("https://example.com/path/"), "https://example.com/path/rpc/v0_10");
-        assert_eq!(starknet_rpc_url("https://example.com/path/rpc/v0_10/"), "https://example.com/path/rpc/v0_10");
+        Ok(Self { starknet_client: provider, timing, base_url: base_url.to_owned() })
     }
 }
 
@@ -181,7 +181,7 @@ impl RpcClient {
     ///
     /// # Arguments
     ///
-    /// * `base_url` - The base URL of the RPC server (e.g., "https://your-starknet-node.com")
+    /// * `base_url` - The RPC service base URL or explicit versioned endpoint (e.g., "https://node/rpc/v0_10_2").
     ///
     /// # Returns
     ///
@@ -199,7 +199,17 @@ impl RpcClient {
     /// let client = RpcClient::new("https://your-starknet-node.com");
     /// ```
     pub fn try_new(base_url: &str) -> anyhow::Result<Self> {
-        Ok(Self { inner: Arc::new(RpcClientInner::try_new(base_url)?) })
+        let timing = Arc::new(RpcTimingRecorder::default());
+        Ok(Self { inner: Arc::new(RpcClientInner::try_new(base_url, timing)?) })
+    }
+
+    /// Creates a client with an independent HTTP connection pool.
+    ///
+    /// SNOS uses this for synchronous Blockifier state reads so that connections
+    /// driven by the dedicated sync runtime are never reused by async preparation.
+    pub fn try_clone_isolated(&self) -> anyhow::Result<Self> {
+        let inner = RpcClientInner::try_new(&self.inner.base_url, Arc::clone(&self.inner.timing))?;
+        Ok(Self { inner: Arc::new(inner) })
     }
 
     /// Returns a reference to the underlying Starknet RPC client.
@@ -231,6 +241,14 @@ impl RpcClient {
     #[must_use]
     pub fn starknet_rpc(&self) -> &JsonRpcClient<HttpTransport> {
         &self.inner.starknet_client
+    }
+
+    pub fn timing(&self) -> &RpcTimingRecorder {
+        self.inner.timing.as_ref()
+    }
+
+    pub fn timing_snapshot(&self) -> RpcTimingSnapshot {
+        self.inner.timing.snapshot()
     }
 }
 
@@ -277,6 +295,7 @@ impl ProofClient for JsonRpcClient<HttpTransport> {
     /// ```
     async fn get_proof(
         &self,
+        timing: &RpcTimingRecorder,
         block_number: u64,
         contract_address: Felt,
         keys: &[Felt],
@@ -284,8 +303,8 @@ impl ProofClient for JsonRpcClient<HttpTransport> {
         if keys.is_empty() {
             let operation_name =
                 format!("get_proof(block_number: {block_number}, contract_address: {contract_address:#x}, keys: 0)");
-            return execute_with_retry(&operation_name, || {
-                self.get_proof_one_key(block_number, contract_address, None)
+            return execute_with_retry(timing, &operation_name, || {
+                self.get_proof_one_key(timing, block_number, contract_address, None)
             })
             .await;
         }
@@ -304,8 +323,8 @@ impl ProofClient for JsonRpcClient<HttpTransport> {
                     chunk.len()
                 );
                 async move {
-                    execute_with_retry(&operation_name, || {
-                        self.get_proof_multiple_keys(block_number, contract_address, &chunk)
+                    execute_with_retry(timing, &operation_name, || {
+                        self.get_proof_multiple_keys(timing, block_number, contract_address, &chunk)
                     })
                     .await
                 }
@@ -366,7 +385,12 @@ impl ProofClient for JsonRpcClient<HttpTransport> {
     ///     Ok(())
     /// }
     /// ```
-    async fn get_class_proof(&self, block_number: u64, class_hash: &Felt) -> Result<ClassProof, ProviderError> {
+    async fn get_class_proof(
+        &self,
+        _timing: &RpcTimingRecorder,
+        block_number: u64,
+        class_hash: &Felt,
+    ) -> Result<ClassProof, ProviderError> {
         info!("Querying starknet_getStorageProofs for class {:x} at block {:x}", class_hash, block_number);
 
         Ok(self.get_storage_proof(ConfirmedBlockId::Number(block_number), [*class_hash], [], []).await?.into())
@@ -393,12 +417,13 @@ impl ProofClient for JsonRpcClient<HttpTransport> {
     /// Returns a `ClientError` if the RPC request fails or the response cannot be parsed.
     async fn get_proof_one_key(
         &self,
+        timing: &RpcTimingRecorder,
         block_number: u64,
         contract_address: Felt,
         key: Option<Felt>,
     ) -> Result<ContractProof, ProviderError> {
         let keys = if let Some(key) = key { vec![key] } else { Vec::new() };
-        self.get_proof_multiple_keys(block_number, contract_address, &keys).await
+        self.get_proof_multiple_keys(timing, block_number, contract_address, &keys).await
     }
 
     /// Gets a proof for multiple keys for the given contract at the given block number.
@@ -422,6 +447,7 @@ impl ProofClient for JsonRpcClient<HttpTransport> {
     /// Returns a `ClientError` if the RPC request fails or the response cannot be parsed.
     async fn get_proof_multiple_keys(
         &self,
+        _timing: &RpcTimingRecorder,
         block_number: u64,
         contract_address: Felt,
         storage_keys: &[Felt],
@@ -487,11 +513,107 @@ where
 #[cfg(test)]
 mod tests {
     use std::collections::HashMap;
+    use std::io::{BufRead, BufReader, Read, Write};
+    use std::net::{TcpListener, TcpStream};
     use std::sync::Arc;
+    use std::thread;
 
+    use blockifier::state::state_api::StateReader;
+    use starknet::core::types::BlockId;
+    use starknet_api::core::ContractAddress;
     use tokio::sync::Mutex;
 
     use super::*;
+    use crate::state_reader::AsyncRpcStateReader;
+
+    #[rstest::rstest]
+    #[case("https://node", "https://node/rpc/v0_10")]
+    #[case("https://node/team%2Fone/", "https://node/team%2Fone/rpc/v0_10")]
+    #[case("https://node/team/?key=a%2Fb", "https://node/team/rpc/v0_10?key=a%2Fb")]
+    #[case("https://node/rpc/v0_10", "https://node/rpc/v0_10")]
+    #[case("https://backup/team/rpc/v0_10_2/?key=a%2Fb", "https://backup/team/rpc/v0_10_2/?key=a%2Fb")]
+    #[case("https://node/rpc/v0.10.2/", "https://node/rpc/v0.10.2/")]
+    #[case("https://node/rpc/vendor_2", "https://node/rpc/vendor_2/rpc/v0_10")]
+    fn resolves_starknet_rpc_endpoint(#[case] input: &str, #[case] expected: &str) {
+        assert_eq!(starknet_rpc_endpoint(input).unwrap().as_str(), expected);
+    }
+
+    fn serve_json_rpc_request(stream: &mut TcpStream) {
+        let mut reader = BufReader::new(stream.try_clone().unwrap());
+        let mut request_line = String::new();
+        reader.read_line(&mut request_line).unwrap();
+        assert_eq!(request_line, "POST /tenant/rpc/v0_10_2/?network=test HTTP/1.1\r\n");
+        let mut content_length = 0;
+        loop {
+            let mut header = String::new();
+            reader.read_line(&mut header).unwrap();
+            if header == "\r\n" {
+                break;
+            }
+            if let Some(value) = header.to_ascii_lowercase().strip_prefix("content-length:") {
+                content_length = value.trim().parse().unwrap();
+            }
+        }
+
+        reader.read_exact(&mut vec![0; content_length]).unwrap();
+        let body = r#"{"jsonrpc":"2.0","id":1,"result":"0x0"}"#;
+        write!(
+            stream,
+            "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: keep-alive\r\n\r\n{}",
+            body.len(),
+            body
+        )
+        .unwrap();
+        stream.flush().unwrap();
+    }
+
+    fn start_json_rpc_server() -> (String, thread::JoinHandle<()>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+
+        let server = thread::spawn(move || {
+            let (mut async_connection, _) = listener.accept().unwrap();
+            serve_json_rpc_request(&mut async_connection);
+
+            let (mut isolated_connection, _) = listener.accept().unwrap();
+            serve_json_rpc_request(&mut isolated_connection);
+
+            // The normal clone must return to the first keep-alive connection.
+            serve_json_rpc_request(&mut async_connection);
+        });
+
+        (format!("http://{address}/tenant/rpc/v0_10_2/?network=test"), server)
+    }
+
+    #[test]
+    fn isolated_clone_has_its_own_connection_pool() {
+        let client = RpcClient::try_new("http://localhost:9545").unwrap();
+        let isolated = client.try_clone_isolated().unwrap();
+
+        assert!(!Arc::ptr_eq(&client.inner, &isolated.inner));
+        assert_eq!(client.inner.base_url, isolated.inner.base_url);
+        assert!(Arc::ptr_eq(&client.inner.timing, &isolated.inner.timing));
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn isolated_clone_keeps_sync_state_reads_off_async_connection_pool() {
+        let (base_url, server) = start_json_rpc_server();
+        let inner =
+            RpcClientInner::try_new_with_pool_max_idle_per_host(&base_url, Arc::new(RpcTimingRecorder::default()), 1)
+                .unwrap();
+        let client = RpcClient { inner: Arc::new(inner) };
+        let block_id = BlockId::Number(1);
+        let contract_address = ContractAddress::try_from(Felt::ONE).unwrap();
+
+        client.starknet_rpc().get_nonce(block_id, *contract_address.key()).await.unwrap();
+
+        let state_reader = AsyncRpcStateReader::new(client.try_clone_isolated().unwrap(), Some(block_id));
+        tokio::task::spawn_blocking(move || state_reader.get_nonce_at(contract_address)).await.unwrap().unwrap();
+
+        client.clone().starknet_rpc().get_nonce(block_id, *contract_address.key()).await.unwrap();
+
+        server.join().unwrap();
+    }
 
     fn dummy_contract_proof(chunk_index: usize) -> ContractProof {
         ContractProof {
@@ -515,7 +637,8 @@ mod tests {
                 let chunk_len = chunk.len();
                 let operation_name = format!("test chunk {chunk_index} ({chunk_len} keys)");
                 async move {
-                    execute_with_retry(&operation_name, || {
+                    let timing = RpcTimingRecorder::default();
+                    execute_with_retry(&timing, &operation_name, || {
                         let attempts = Arc::clone(&attempts);
                         async move {
                             let current_attempt = {
