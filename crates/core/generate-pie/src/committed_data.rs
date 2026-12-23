@@ -782,7 +782,7 @@ mod tests {
         use std::sync::atomic::{AtomicBool, Ordering};
         const BLOCKS: usize = 10;
         const KEYS_PER_BLOCK: usize = 7000;
-        assert!(BLOCKS * KEYS_PER_BLOCK > MAX_COMMITTED_DATA_WITNESSES);
+        const _: () = assert!(BLOCKS * KEYS_PER_BLOCK > MAX_COMMITTED_DATA_WITNESSES);
         let trees: Vec<_> = (0..BLOCKS)
             .map(|block| {
                 CommittedDataSet::new(
