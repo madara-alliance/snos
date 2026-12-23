@@ -18,7 +18,7 @@ jobs:
       - run: cargo fmt --all -- --check
 
   clippy:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     env:
       MLIR_SYS_190_PREFIX: /usr/lib/llvm-19
       LLVM_SYS_191_PREFIX: /usr/lib/llvm-19
@@ -29,7 +29,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - uses: actions/setup-python@v4
         with:
-          python-version: "3.9"
+          python-version: "3.10"
           cache: "pip"
       - name: Install LLVM/MLIR 19 for cairo-native
         run: |
@@ -51,7 +51,7 @@ jobs:
       - run: cargo clippy --all --all-targets -- -D warnings
 
   tests:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     env:
       SNOS_RPC_URL: ${{ secrets.SNOS_RPC_URL }}
       MLIR_SYS_190_PREFIX: /usr/lib/llvm-19
@@ -63,7 +63,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - uses: actions/setup-python@v4
         with:
-          python-version: "3.9"
+          python-version: "3.10"
           cache: "pip"
       - name: Install LLVM/MLIR 19 for cairo-native
         run: |
