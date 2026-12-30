@@ -11,7 +11,7 @@ use crate::utils::{build_gas_price_vector, compute_block_hash_commitments, get_c
 use blockifier::blockifier::config::TransactionExecutorConfig;
 use blockifier::blockifier::transaction_executor::{TransactionExecutor, TransactionExecutorError};
 use blockifier::blockifier_versioned_constants::VersionedConstants;
-use blockifier::bouncer::BouncerConfig;
+use blockifier::bouncer::{BouncerConfig, BouncerWeights, BuiltinPricing, FixedBuiltinWeights};
 use blockifier::context::{BlockContext, ChainInfo, FeeTokenAddresses};
 use blockifier::state::cached_state::StateMaps;
 use blockifier::transaction::objects::TransactionExecutionInfo;
@@ -536,9 +536,16 @@ impl BlockData {
             }
         };
 
-        // Use maximum bouncer configuration
-        // TODO: Add support for taking custom bouncer configuration from the user
-        let bouncer_config = BouncerConfig::max();
+        // SNOS re-executes an already accepted block, so its bouncer must never close it early.
+        // `BouncerConfig::max()` keeps proving gas at the 5B default because limit-derived builtin
+        // prices scale with it; use fixed prices instead, which leaves every capacity unlimited.
+        let bouncer_config = BouncerConfig {
+            block_max_capacity: BouncerWeights::max(),
+            builtin_pricing: BuiltinPricing::Fixed {
+                builtin_weights: FixedBuiltinWeights { gas_costs: versioned_constants.os_constants.gas_costs.builtins },
+            },
+            max_snos_full_output_cells: usize::MAX,
+        };
 
         Ok(BlockContext::new(block_info, chain_info, versioned_constants, bouncer_config))
     }
