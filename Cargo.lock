@@ -126,7 +126,7 @@ checksum = "a23eb6b1614318a8071c9b2521f36b424b2c83db5eb3a0fead4a6c0809af6e61"
 [[package]]
 name = "apollo_compilation_utils"
 version = "0.19.0-rc.2"
-source = "git+https://github.com/madara-alliance/sequencer?tag=madara-0.14.3-1#5e704776b89787a0165eac5ed89f159ef1d65279"
+source = "git+https://github.com/madara-alliance/sequencer?rev=213f57aa715ec0aaabfd6987a6d17242fa47194f#213f57aa715ec0aaabfd6987a6d17242fa47194f"
 dependencies = [
  "cairo-lang-sierra",
  "cairo-lang-starknet-classes",
@@ -143,7 +143,7 @@ dependencies = [
 [[package]]
 name = "apollo_compile_to_native"
 version = "0.19.0-rc.2"
-source = "git+https://github.com/madara-alliance/sequencer?tag=madara-0.14.3-1#5e704776b89787a0165eac5ed89f159ef1d65279"
+source = "git+https://github.com/madara-alliance/sequencer?rev=213f57aa715ec0aaabfd6987a6d17242fa47194f#213f57aa715ec0aaabfd6987a6d17242fa47194f"
 dependencies = [
  "apollo_compilation_utils",
  "apollo_compile_to_native_types",
@@ -155,7 +155,7 @@ dependencies = [
 [[package]]
 name = "apollo_compile_to_native_types"
 version = "0.19.0-rc.2"
-source = "git+https://github.com/madara-alliance/sequencer?tag=madara-0.14.3-1#5e704776b89787a0165eac5ed89f159ef1d65279"
+source = "git+https://github.com/madara-alliance/sequencer?rev=213f57aa715ec0aaabfd6987a6d17242fa47194f#213f57aa715ec0aaabfd6987a6d17242fa47194f"
 dependencies = [
  "apollo_config",
  "serde",
@@ -165,7 +165,7 @@ dependencies = [
 [[package]]
 name = "apollo_config"
 version = "0.19.0-rc.2"
-source = "git+https://github.com/madara-alliance/sequencer?tag=madara-0.14.3-1#5e704776b89787a0165eac5ed89f159ef1d65279"
+source = "git+https://github.com/madara-alliance/sequencer?rev=213f57aa715ec0aaabfd6987a6d17242fa47194f#213f57aa715ec0aaabfd6987a6d17242fa47194f"
 dependencies = [
  "apollo_infra_utils",
  "clap",
@@ -183,7 +183,7 @@ dependencies = [
 [[package]]
 name = "apollo_infra_utils"
 version = "0.19.0-rc.2"
-source = "git+https://github.com/madara-alliance/sequencer?tag=madara-0.14.3-1#5e704776b89787a0165eac5ed89f159ef1d65279"
+source = "git+https://github.com/madara-alliance/sequencer?rev=213f57aa715ec0aaabfd6987a6d17242fa47194f#213f57aa715ec0aaabfd6987a6d17242fa47194f"
 dependencies = [
  "apollo_proc_macros",
  "assert-json-diff",
@@ -206,7 +206,7 @@ dependencies = [
 [[package]]
 name = "apollo_metrics"
 version = "0.19.0-rc.2"
-source = "git+https://github.com/madara-alliance/sequencer?tag=madara-0.14.3-1#5e704776b89787a0165eac5ed89f159ef1d65279"
+source = "git+https://github.com/madara-alliance/sequencer?rev=213f57aa715ec0aaabfd6987a6d17242fa47194f#213f57aa715ec0aaabfd6987a6d17242fa47194f"
 dependencies = [
  "apollo_time",
  "const_format",
@@ -220,7 +220,7 @@ dependencies = [
 [[package]]
 name = "apollo_proc_macros"
 version = "0.19.0-rc.2"
-source = "git+https://github.com/madara-alliance/sequencer?tag=madara-0.14.3-1#5e704776b89787a0165eac5ed89f159ef1d65279"
+source = "git+https://github.com/madara-alliance/sequencer?rev=213f57aa715ec0aaabfd6987a6d17242fa47194f#213f57aa715ec0aaabfd6987a6d17242fa47194f"
 dependencies = [
  "apollo_proc_macros_lib",
  "metrics 0.24.3",
@@ -229,7 +229,7 @@ dependencies = [
 [[package]]
 name = "apollo_proc_macros_lib"
 version = "0.19.0-rc.2"
-source = "git+https://github.com/madara-alliance/sequencer?tag=madara-0.14.3-1#5e704776b89787a0165eac5ed89f159ef1d65279"
+source = "git+https://github.com/madara-alliance/sequencer?rev=213f57aa715ec0aaabfd6987a6d17242fa47194f#213f57aa715ec0aaabfd6987a6d17242fa47194f"
 dependencies = [
  "lazy_static",
  "proc-macro2",
@@ -240,7 +240,7 @@ dependencies = [
 [[package]]
 name = "apollo_sizeof"
 version = "0.19.0-rc.2"
-source = "git+https://github.com/madara-alliance/sequencer?tag=madara-0.14.3-1#5e704776b89787a0165eac5ed89f159ef1d65279"
+source = "git+https://github.com/madara-alliance/sequencer?rev=213f57aa715ec0aaabfd6987a6d17242fa47194f#213f57aa715ec0aaabfd6987a6d17242fa47194f"
 dependencies = [
  "apollo_sizeof_macros",
  "starknet-types-core",
@@ -249,7 +249,7 @@ dependencies = [
 [[package]]
 name = "apollo_sizeof_macros"
 version = "0.19.0-rc.2"
-source = "git+https://github.com/madara-alliance/sequencer?tag=madara-0.14.3-1#5e704776b89787a0165eac5ed89f159ef1d65279"
+source = "git+https://github.com/madara-alliance/sequencer?rev=213f57aa715ec0aaabfd6987a6d17242fa47194f#213f57aa715ec0aaabfd6987a6d17242fa47194f"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -259,7 +259,7 @@ dependencies = [
 [[package]]
 name = "apollo_starknet_os_program"
 version = "0.19.0-rc.2"
-source = "git+https://github.com/madara-alliance/sequencer?tag=madara-0.14.3-1#5e704776b89787a0165eac5ed89f159ef1d65279"
+source = "git+https://github.com/madara-alliance/sequencer?rev=213f57aa715ec0aaabfd6987a6d17242fa47194f#213f57aa715ec0aaabfd6987a6d17242fa47194f"
 dependencies = [
  "apollo_infra_utils",
  "cairo-vm",
@@ -276,7 +276,7 @@ dependencies = [
 [[package]]
 name = "apollo_time"
 version = "0.19.0-rc.2"
-source = "git+https://github.com/madara-alliance/sequencer?tag=madara-0.14.3-1#5e704776b89787a0165eac5ed89f159ef1d65279"
+source = "git+https://github.com/madara-alliance/sequencer?rev=213f57aa715ec0aaabfd6987a6d17242fa47194f#213f57aa715ec0aaabfd6987a6d17242fa47194f"
 dependencies = [
  "chrono",
 ]
@@ -293,6 +293,15 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.117",
+]
+
+[[package]]
+name = "ar_archive_writer"
+version = "0.5.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "523e5e187fff36fcb8d1d19ccf0ca4ca43ec3d158316057f66dc6f72716bc5ec"
+dependencies = [
+ "object",
 ]
 
 [[package]]
@@ -1212,7 +1221,7 @@ dependencies = [
 [[package]]
 name = "blockifier"
 version = "0.19.0-rc.2"
-source = "git+https://github.com/madara-alliance/sequencer?tag=madara-0.14.3-1#5e704776b89787a0165eac5ed89f159ef1d65279"
+source = "git+https://github.com/madara-alliance/sequencer?rev=213f57aa715ec0aaabfd6987a6d17242fa47194f#213f57aa715ec0aaabfd6987a6d17242fa47194f"
 dependencies = [
  "anyhow",
  "apollo_compilation_utils",
@@ -1254,6 +1263,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "stacker",
  "starknet-types-core",
  "starknet_api",
  "strum",
@@ -1264,7 +1274,7 @@ dependencies = [
 [[package]]
 name = "blockifier_test_utils"
 version = "0.19.0-rc.2"
-source = "git+https://github.com/madara-alliance/sequencer?tag=madara-0.14.3-1#5e704776b89787a0165eac5ed89f159ef1d65279"
+source = "git+https://github.com/madara-alliance/sequencer?rev=213f57aa715ec0aaabfd6987a6d17242fa47194f#213f57aa715ec0aaabfd6987a6d17242fa47194f"
 dependencies = [
  "apollo_infra_utils",
  "cairo-lang-starknet-classes",
@@ -4915,6 +4925,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "object"
+version = "0.39.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2e5a6c098c7a3b6547378093f5cc30bc54fd361ce711e05293a5cc589562739b"
+dependencies = [
+ "memchr",
+]
+
+[[package]]
 name = "once_cell"
 version = "1.21.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4956,7 +4975,7 @@ dependencies = [
 [[package]]
 name = "papyrus_common"
 version = "0.19.0-rc.2"
-source = "git+https://github.com/madara-alliance/sequencer?tag=madara-0.14.3-1#5e704776b89787a0165eac5ed89f159ef1d65279"
+source = "git+https://github.com/madara-alliance/sequencer?rev=213f57aa715ec0aaabfd6987a6d17242fa47194f#213f57aa715ec0aaabfd6987a6d17242fa47194f"
 dependencies = [
  "cairo-lang-starknet-classes",
  "indexmap 2.13.0",
@@ -5391,6 +5410,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8fd00f0bb2e90d81d1044c2b32617f68fcb9fa3bb7640c23e9c748e53fb30934"
 dependencies = [
  "unicode-ident",
+]
+
+[[package]]
+name = "psm"
+version = "0.1.32"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4dcd034599e63b970727f70d79e02d62390a4a84f7c6b827c27c46d5ac3fa622"
+dependencies = [
+ "ar_archive_writer",
+ "cc",
 ]
 
 [[package]]
@@ -6439,7 +6468,7 @@ dependencies = [
 [[package]]
 name = "shared_execution_objects"
 version = "0.19.0-rc.2"
-source = "git+https://github.com/madara-alliance/sequencer?tag=madara-0.14.3-1#5e704776b89787a0165eac5ed89f159ef1d65279"
+source = "git+https://github.com/madara-alliance/sequencer?rev=213f57aa715ec0aaabfd6987a6d17242fa47194f#213f57aa715ec0aaabfd6987a6d17242fa47194f"
 dependencies = [
  "blockifier",
  "serde",
@@ -6577,6 +6606,19 @@ name = "stable_deref_trait"
 version = "1.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6ce2be8dc25455e1f91df71bfa12ad37d7af1092ae736f3a6cd0e37bc7810596"
+
+[[package]]
+name = "stacker"
+version = "0.1.25"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "707f49d46706bacf8a2b00d51dace3f9de527c13eec3778f570c411f89e69967"
+dependencies = [
+ "cc",
+ "cfg-if",
+ "libc",
+ "psm",
+ "windows-sys 0.60.2",
+]
 
 [[package]]
 name = "starknet-core"
@@ -6905,7 +6947,7 @@ dependencies = [
 [[package]]
 name = "starknet_api"
 version = "0.19.0-rc.2"
-source = "git+https://github.com/madara-alliance/sequencer?tag=madara-0.14.3-1#5e704776b89787a0165eac5ed89f159ef1d65279"
+source = "git+https://github.com/madara-alliance/sequencer?rev=213f57aa715ec0aaabfd6987a6d17242fa47194f#213f57aa715ec0aaabfd6987a6d17242fa47194f"
 dependencies = [
  "apollo_infra_utils",
  "apollo_sizeof",
@@ -6946,7 +6988,7 @@ dependencies = [
 [[package]]
 name = "starknet_committer"
 version = "0.19.0-rc.2"
-source = "git+https://github.com/madara-alliance/sequencer?tag=madara-0.14.3-1#5e704776b89787a0165eac5ed89f159ef1d65279"
+source = "git+https://github.com/madara-alliance/sequencer?rev=213f57aa715ec0aaabfd6987a6d17242fa47194f#213f57aa715ec0aaabfd6987a6d17242fa47194f"
 dependencies = [
  "apollo_config",
  "async-trait",
@@ -6971,7 +7013,7 @@ dependencies = [
 [[package]]
 name = "starknet_os"
 version = "0.19.0-rc.2"
-source = "git+https://github.com/madara-alliance/sequencer?tag=madara-0.14.3-1#5e704776b89787a0165eac5ed89f159ef1d65279"
+source = "git+https://github.com/madara-alliance/sequencer?rev=213f57aa715ec0aaabfd6987a6d17242fa47194f#213f57aa715ec0aaabfd6987a6d17242fa47194f"
 dependencies = [
  "apollo_starknet_os_program",
  "ark-bls12-381",
@@ -7019,7 +7061,7 @@ dependencies = [
 [[package]]
 name = "starknet_os_config"
 version = "0.19.0-rc.2"
-source = "git+https://github.com/madara-alliance/sequencer?tag=madara-0.14.3-1#5e704776b89787a0165eac5ed89f159ef1d65279"
+source = "git+https://github.com/madara-alliance/sequencer?rev=213f57aa715ec0aaabfd6987a6d17242fa47194f#213f57aa715ec0aaabfd6987a6d17242fa47194f"
 dependencies = [
  "serde",
  "serde_json",
@@ -7029,7 +7071,7 @@ dependencies = [
 [[package]]
 name = "starknet_patricia"
 version = "0.19.0-rc.2"
-source = "git+https://github.com/madara-alliance/sequencer?tag=madara-0.14.3-1#5e704776b89787a0165eac5ed89f159ef1d65279"
+source = "git+https://github.com/madara-alliance/sequencer?rev=213f57aa715ec0aaabfd6987a6d17242fa47194f#213f57aa715ec0aaabfd6987a6d17242fa47194f"
 dependencies = [
  "async-recursion",
  "derive_more",
@@ -7050,7 +7092,7 @@ dependencies = [
 [[package]]
 name = "starknet_patricia_storage"
 version = "0.19.0-rc.2"
-source = "git+https://github.com/madara-alliance/sequencer?tag=madara-0.14.3-1#5e704776b89787a0165eac5ed89f159ef1d65279"
+source = "git+https://github.com/madara-alliance/sequencer?rev=213f57aa715ec0aaabfd6987a6d17242fa47194f#213f57aa715ec0aaabfd6987a6d17242fa47194f"
 dependencies = [
  "apollo_config",
  "async-trait",
